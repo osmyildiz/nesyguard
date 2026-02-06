@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeSyGUARD | Neuro-Symbolic IDS</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.23.0/cytoscape.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+
+    <style>
+        :root {
+            --bg-dark: #050505;
+            --panel-bg: rgba(20, 20, 25, 0.95);
+            --neon-blue: #00f3ff;
+            --neon-green: #00ff41;
+            --neon-red: #ff003c;
+            --neon-orange: #ff9d00;
+            --neon-purple: #d63384;
+            --text-main: #d0d0d0;
+            --border-color: #333;
+        }
+
+        body { background-color: var(--bg-dark); color: var(--text-main); font-family: 'Segoe UI', sans-serif; height: 100vh; overflow: hidden; }
+
+        .navbar { background: #000; border-bottom: 1px solid var(--border-color); height: 56px; box-shadow: 0 0 15px rgba(0,0,0,0.8); }
+        .brand-text { font-family: 'Courier New', monospace; font-weight: 800; color: var(--neon-blue); letter-spacing: 2px; font-size: 1.4rem; }
+
+        .stat-box {
+            background: rgba(0,0,0,0.6);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+        .stat-value { font-size: 1.8rem; font-weight: bold; font-family: 'Courier New', monospace; }
+        .stat-label { font-size: 0.65rem; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+        .stat-blue { color: var(--neon-blue); border-color: var(--neon-blue); }
+        .stat-green { color: var(--neon-green); border-color: var(--neon-green); }
+        .stat-red { color: var(--neon-red); border-color: var(--neon-red); }
+        .stat-orange { color: var(--neon-orange); border-color: var(--neon-orange); }
+
+        .main-container { height: calc(100vh - 56px); padding: 12px; }
+        .cyber-panel { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; height: 100%; display: flex; flex-direction: column; }
+        .panel-header {
+            background: rgba(255,255,255,0.03); padding: 8px 12px; font-weight: bold;
+            border-bottom: 1px solid var(--border-color); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px;
+        }
+
+        .header-red { border-left: 4px solid var(--neon-red); color: var(--neon-red); }
+        .header-blue { border-left: 4px solid var(--neon-blue); color: var(--neon-blue); }
+        .header-green { border-left: 4px solid var(--neon-green); color: var(--neon-green); }
+        .header-orange { border-left: 4px solid var(--neon-orange); color: var(--neon-orange); }
+
+        .terminal {
+            background: #0a0a0a;
+            padding: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.7rem;
+            overflow-y: auto;
+            max-height: 140px;
+            scroll-behavior: smooth;
+        }
+
+        .terminal::-webkit-scrollbar { width: 6px; }
+        .terminal::-webkit-scrollbar-track { background: #111; }
+        .terminal::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+
+        .log-entry {
+            margin-bottom: 3px;
+            padding: 3px 6px;
+            border-radius: 3px;
+            opacity: 0;
+            animation: fadeIn 0.3s forwards;
+            background: rgba(255,255,255,0.02);
+            line-height: 1.2;
+        }
+        @keyframes fadeIn { to { opacity: 1; } }
+
+        .log-entry.log-error { background: rgba(255, 0, 60, 0.15); border-left: 3px solid var(--neon-red); }
+        .log-entry.log-success { background: rgba(0, 255, 65, 0.1); border-left: 3px solid var(--neon-green); }
+        .log-entry.log-info { background: rgba(0, 243, 255, 0.1); border-left: 3px solid var(--neon-blue); }
+        .log-entry.log-warning { background: rgba(255, 157, 0, 0.1); border-left: 3px solid var(--neon-orange); }
+        .log-entry.log-command { background: rgba(100, 100, 100, 0.1); border-left: 3px solid #666; }
+
+        .log-time { color: #555; margin-right: 5px; font-size: 0.65rem; }
+
+        .btn-attack { 
+            border: 1px solid var(--neon-red); 
+            color: var(--neon-red); 
+            background: rgba(255,0,60,0.1); 
+            font-weight: bold; 
+            transition: 0.3s; 
+            width: 100%; 
+            margin-bottom: 6px; 
+            text-align: left; 
+            padding: 8px 10px;
+            border-radius: 5px;
+            font-size: 0.75rem;
+        }
+        .btn-attack:hover { background: var(--neon-red); color: #000; box-shadow: 0 0 15px var(--neon-red); }
+        .btn-attack:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-attack i { margin-right: 6px; width: 16px; }
+        .btn-attack .badge { float: right; font-size: 0.6rem; }
+
+        .btn-dos { border-color: var(--neon-orange); color: var(--neon-orange); background: rgba(255,157,0,0.1); }
+        .btn-dos:hover { background: var(--neon-orange); color: #000; box-shadow: 0 0 15px var(--neon-orange); }
+
+        .btn-exfil { border-color: var(--neon-purple); color: var(--neon-purple); background: rgba(214,51,132,0.1); }
+        .btn-exfil:hover { background: var(--neon-purple); color: #000; box-shadow: 0 0 15px var(--neon-purple); }
+
+        #cy { background: radial-gradient(circle at center, #111 0%, #000 100%); flex-grow: 1; min-height: 180px; }
+
+        .alert-card {
+            background: rgba(255, 0, 60, 0.1);
+            border: 1px solid var(--neon-red);
+            border-left: 4px solid var(--neon-red);
+            border-radius: 4px;
+            padding: 8px;
+            margin-bottom: 6px;
+            animation: alertPulse 0.5s ease-out;
+        }
+        @keyframes alertPulse {
+            0% { transform: scale(1.02); box-shadow: 0 0 20px var(--neon-red); }
+            100% { transform: scale(1); box-shadow: none; }
+        }
+        .alert-card .alert-type { color: var(--neon-red); font-weight: bold; font-size: 0.8rem; }
+        .alert-card .alert-details { color: #aaa; font-size: 0.65rem; margin-top: 3px; }
+        .alert-card .alert-time { color: #666; font-size: 0.55rem; }
+
+        .alert-dos { border-color: var(--neon-orange); background: rgba(255,157,0,0.1); }
+        .alert-dos .alert-type { color: var(--neon-orange); }
+
+        .alert-exfil { border-color: var(--neon-purple); background: rgba(214,51,132,0.1); }
+        .alert-exfil .alert-type { color: var(--neon-purple); }
+
+        .connection-status { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+        .status-connected { background: var(--neon-green); box-shadow: 0 0 10px var(--neon-green); }
+        .status-disconnected { background: var(--neon-red); }
+
+        .packet-item {
+            background: rgba(0,0,0,0.3);
+            border-left: 2px solid var(--neon-blue);
+            padding: 3px 6px;
+            margin-bottom: 2px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.6rem;
+        }
+        .packet-item.attack { border-color: var(--neon-red); background: rgba(255,0,60,0.1); }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar px-4 d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center">
+            <span class="brand-text"><i class="fa-solid fa-shield-virus"></i> NeSyGUARD</span>
+            <span class="ms-3 small text-muted">Neuro-Symbolic IDS • Top 5 MITRE ATT&CK</span>
+        </div>
+        <div class="d-flex align-items-center">
+            <span class="connection-status" id="connectionStatus"></span>
+            <span class="small text-muted" id="connectionText">Connecting...</span>
+        </div>
+    </nav>
+
+    <div class="container-fluid main-container">
+        <!-- Stats Row -->
+        <div class="row mb-2">
+            <div class="col-md-3">
+                <div class="stat-box stat-blue">
+                    <div class="stat-value" id="statCaptured">0</div>
+                    <div class="stat-label">Packets Captured</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-box stat-green">
+                    <div class="stat-value" id="statAnalyzed">0</div>
+                    <div class="stat-label">Packets Analyzed</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-box stat-red">
+                    <div class="stat-value" id="statAlerts">0</div>
+                    <div class="stat-label">Alerts Generated</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-box stat-orange">
+                    <div class="stat-value" id="statUptime">0m</div>
+                    <div class="stat-label">Uptime</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-2" style="height: calc(100% - 85px);">
+
+            <!-- LEFT PANEL: Attack Console -->
+            <div class="col-md-3">
+                <div class="cyber-panel">
+                    <div class="panel-header header-red"><i class="fa-solid fa-user-secret"></i> Attack Simulator</div>
+                    <div class="p-2" style="overflow-y: auto;">
+                        <div class="small text-muted mb-2">TOP 5 MITRE ATT&CK</div>
+                        
+                        <button class="btn-attack" onclick="launchAttack('portscan')">
+                            <i class="fa-solid fa-radar"></i> Port Scan
+                            <span class="badge bg-dark">T1046</span>
+                        </button>
+                        
+                        <button class="btn-attack" onclick="launchAttack('bruteforce')">
+                            <i class="fa-solid fa-key"></i> Brute Force
+                            <span class="badge bg-dark">T1110</span>
+                        </button>
+                        
+                        <button class="btn-attack" onclick="launchAttack('webscan')">
+                            <i class="fa-solid fa-globe"></i> Web Scan
+                            <span class="badge bg-dark">T1595</span>
+                        </button>
+
+                        <button class="btn-attack btn-dos" onclick="launchAttack('dos')">
+                            <i class="fa-solid fa-bomb"></i> DoS Attack
+                            <span class="badge bg-dark">T1499</span>
+                        </button>
+
+                        <button class="btn-attack btn-exfil" onclick="launchAttack('exfiltration')">
+                            <i class="fa-solid fa-file-export"></i> Exfiltration
+                            <span class="badge bg-dark">T1048</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTER PANEL: Network Graph + Attack Log -->
+            <div class="col-md-5">
+                <div class="d-flex flex-column h-100 gap-2">
+                    <div class="cyber-panel" style="flex: 2;">
+                        <div class="panel-header header-blue">
+                            <i class="fa-solid fa-network-wired"></i> Network Topology
+                        </div>
+                        <div id="cy"></div>
+                        <div class="p-2 bg-black border-top border-secondary">
+                            <div class="d-flex justify-content-around small" style="font-size:0.65rem;">
+                                <span><span style="color:var(--neon-blue);">●</span> Normal</span>
+                                <span><span style="color:var(--neon-red);">●</span> Attack</span>
+                                <span><span style="color:var(--neon-orange);">●</span> Attacker</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="cyber-panel" style="flex: 1; min-height: 160px;">
+                        <div class="panel-header header-orange"><i class="fa-solid fa-terminal"></i> Attack Log</div>
+                        <div class="terminal" id="attackLog">
+                            <div class="log-entry log-info">
+                                <span class="log-time">[--:--:--]</span>
+                                <span style="color:#00f3ff">Ready for attack simulation...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT PANEL: Alerts & Packets -->
+            <div class="col-md-4">
+                <div class="cyber-panel">
+                    <div class="panel-header header-red">
+                        <i class="fa-solid fa-bell"></i> Live Alerts
+                        <span class="badge bg-danger float-end" id="alertBadge">0</span>
+                    </div>
+                    <div class="p-2" id="alertsPanel" style="flex: 1; overflow-y: auto; max-height: 260px;">
+                        <div class="text-center text-muted py-4" id="noAlerts">
+                            <i class="fa-solid fa-shield-check fa-2x mb-2"></i>
+                            <div class="small">No threats detected</div>
+                        </div>
+                    </div>
+                    
+                    <div class="panel-header header-green">
+                        <i class="fa-solid fa-stream"></i> Recent Packets
+                    </div>
+                    <div class="p-2" id="packetsPanel" style="flex: 1; overflow-y: auto;">
+                        <div class="text-center text-muted py-2 small">Waiting for traffic...</div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        
+        socket.on('connect', () => {
+            document.getElementById('connectionStatus').className = 'connection-status status-connected';
+            document.getElementById('connectionText').textContent = 'Connected';
+            log('Connected to NeSyGUARD', 'success');
+        });
+        
+        socket.on('disconnect', () => {
+            document.getElementById('connectionStatus').className = 'connection-status status-disconnected';
+            document.getElementById('connectionText').textContent = 'Disconnected';
+            log('Disconnected from server', 'error');
+        });
+        
+        socket.on('new_alert', (alert) => {
+            addAlert(alert);
+            highlightAttack(alert);
+            log(`🚨 ${alert.type}: ${alert.details}`, 'error');
+        });
+
+        var cy = cytoscape({
+            container: document.getElementById('cy'),
+            style: [
+                {
+                    selector: 'node',
+                    style: {
+                        'label': 'data(label)',
+                        'color': '#fff',
+                        'font-size': '7px',
+                        'text-valign': 'bottom',
+                        'text-margin-y': 5,
+                        'background-color': '#00f3ff',
+                        'width': 35,
+                        'height': 35,
+                        'border-width': 2,
+                        'border-color': '#0088aa',
+                        'text-wrap': 'wrap',
+                        'text-max-width': '60px'
+                    }
+                },
+                {
+                    selector: 'edge',
+                    style: {
+                        'width': 2,
+                        'line-color': '#333',
+                        'target-arrow-color': '#333',
+                        'target-arrow-shape': 'triangle',
+                        'curve-style': 'bezier'
+                    }
+                },
+                {
+                    selector: '.attacking',
+                    style: {
+                        'background-color': '#ff003c',
+                        'border-color': '#ff003c',
+                        'border-width': 4
+                    }
+                },
+                {
+                    selector: '.attack-edge',
+                    style: {
+                        'line-color': '#ff003c',
+                        'target-arrow-color': '#ff003c',
+                        'width': 4,
+                        'line-style': 'dashed'
+                    }
+                },
+                {
+                    selector: '.attacker-node',
+                    style: {
+                        'background-color': '#ff9d00',
+                        'border-color': '#ff6600'
+                    }
+                },
+                {
+                    selector: '.ids-node',
+                    style: {
+                        'background-color': '#00ff41',
+                        'border-color': '#00aa2a'
+                    }
+                }
+            ],
+            layout: { name: 'preset' }
+        });
+
+        cy.add([
+            { group: 'nodes', data: { id: 'attacker', label: 'Attacker\n172.20.0.100' }, position: { x: 70, y: 100 }, classes: 'attacker-node' },
+            { group: 'nodes', data: { id: 'nesyguard', label: 'NeSyGUARD\n172.20.0.100' }, position: { x: 200, y: 100 }, classes: 'ids-node' },
+            { group: 'nodes', data: { id: 'ssh', label: 'SSH\n172.20.0.20' }, position: { x: 330, y: 50 } },
+            { group: 'nodes', data: { id: 'web', label: 'Web\n172.20.0.30' }, position: { x: 330, y: 150 } },
+            
+            { group: 'edges', data: { id: 'e1', source: 'attacker', target: 'nesyguard' } },
+            { group: 'edges', data: { id: 'e2', source: 'nesyguard', target: 'ssh' } },
+            { group: 'edges', data: { id: 'e3', source: 'nesyguard', target: 'web' } }
+        ]);
+
+        function log(msg, type = 'info') {
+            const term = document.getElementById('attackLog');
+            const time = new Date().toLocaleTimeString('en-US', { hour12: false });
+            
+            let colorClass = 'log-info';
+            let textColor = '#00f3ff';
+            
+            if (type === 'error') { colorClass = 'log-error'; textColor = '#ff003c'; }
+            else if (type === 'success') { colorClass = 'log-success'; textColor = '#00ff41'; }
+            else if (type === 'warning') { colorClass = 'log-warning'; textColor = '#ff9d00'; }
+            else if (type === 'command') { colorClass = 'log-command'; textColor = '#888'; }
+            
+            term.innerHTML += `
+                <div class="log-entry ${colorClass}">
+                    <span class="log-time">[${time}]</span>
+                    <span style="color:${textColor}">${msg}</span>
+                </div>
+            `;
+            term.scrollTop = term.scrollHeight;
+        }
+
+        function addAlert(alert) {
+            document.getElementById('noAlerts').style.display = 'none';
+            
+            const panel = document.getElementById('alertsPanel');
+            const time = new Date(alert.timestamp).toLocaleTimeString('en-US', { hour12: false });
+            
+            let alertClass = '';
+            if (alert.type === 'DoS') alertClass = 'alert-dos';
+            else if (alert.type === 'Exfiltration') alertClass = 'alert-exfil';
+            
+            const alertHtml = `
+                <div class="alert-card ${alertClass}">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="alert-type"><i class="fa-solid fa-triangle-exclamation"></i> ${alert.type}</span>
+                        <span class="badge bg-danger">${Math.round(alert.confidence * 100)}%</span>
+                    </div>
+                    <div class="alert-details">
+                        <strong>Source:</strong> ${alert.src_ip} → <strong>Target:</strong> ${alert.dst_ip}:${alert.dst_port}
+                    </div>
+                    <div class="alert-details">${alert.details}</div>
+                    <div class="alert-time mt-1"><i class="fa-solid fa-clock"></i> ${time} | ${alert.mitre.technique_id}</div>
+                </div>
+            `;
+            
+            panel.insertAdjacentHTML('afterbegin', alertHtml);
+            
+            const badge = document.getElementById('alertBadge');
+            badge.textContent = parseInt(badge.textContent) + 1;
+            document.getElementById('statAlerts').textContent = badge.textContent;
+        }
+
+        function highlightAttack(alert) {
+            let targetId = 'web';
+            if (alert.dst_port === 2222 || alert.dst_port === 22) targetId = 'ssh';
+            
+            cy.$('#attacker').addClass('attacking');
+            cy.$(`#${targetId}`).addClass('attacking');
+            cy.$('#e1').addClass('attack-edge');
+            if (targetId === 'ssh') cy.$('#e2').addClass('attack-edge');
+            else cy.$('#e3').addClass('attack-edge');
+            
+            setTimeout(() => {
+                cy.$('node').removeClass('attacking');
+                cy.$('edge').removeClass('attack-edge');
+            }, 3000);
+        }
+
+        function updateStats() {
+            fetch('/api/stats')
+                .then(r => r.json())
+                .then(data => {
+                    document.getElementById('statCaptured').textContent = data.packets_captured.toLocaleString();
+                    document.getElementById('statAnalyzed').textContent = data.packets_analyzed.toLocaleString();
+                    const mins = Math.floor(data.uptime_seconds / 60);
+                    document.getElementById('statUptime').textContent = mins + 'm';
+                })
+                .catch(err => console.log('Stats error:', err));
+        }
+
+        function updatePackets() {
+            fetch('/api/packets')
+                .then(r => r.json())
+                .then(packets => {
+                    if (packets.length === 0) return;
+                    const panel = document.getElementById('packetsPanel');
+                    panel.innerHTML = packets.slice(-10).reverse().map(p => {
+                        const isAttack = p.flags && p.flags.includes('S') && !p.flags.includes('A');
+                        return `<div class="packet-item ${isAttack ? 'attack' : ''}">
+                            <span class="text-info">${p.protocol}</span> 
+                            ${p.src_ip}:${p.src_port || '-'} → ${p.dst_ip}:${p.dst_port || '-'}
+                            <span class="text-warning ms-1">${p.flags || ''}</span>
+                        </div>`;
+                    }).join('');
+                })
+                .catch(err => console.log('Packets error:', err));
+        }
+
+        function launchAttack(type) {
+            const typeNames = {
+                'portscan': 'Port Scan (T1046)',
+                'bruteforce': 'Brute Force (T1110)',
+                'webscan': 'Web Scan (T1595)',
+                'dos': 'DoS Attack (T1499)',
+                'exfiltration': 'Exfiltration (T1048)'
+            };
+            
+            log(`Launching ${typeNames[type]}...`, 'warning');
+            
+            fetch(`/api/attack/${type}`)
+                .then(r => {
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    return r.json();
+                })
+                .then(data => {
+                    if (data.status === 'started') {
+                        log('Attack started!', 'success');
+                        
+                        cy.$('#attacker').addClass('attacking');
+                        let targetId = (type === 'bruteforce') ? 'ssh' : 'web';
+                        
+                        setTimeout(() => {
+                            cy.$(`#${targetId}`).addClass('attacking');
+                            cy.$('#e1').addClass('attack-edge');
+                            if (targetId === 'ssh') cy.$('#e2').addClass('attack-edge');
+                            else cy.$('#e3').addClass('attack-edge');
+                        }, 500);
+                        
+                        setTimeout(() => {
+                            cy.$('node').removeClass('attacking');
+                            cy.$('edge').removeClass('attack-edge');
+                        }, 5000);
+                    } else if (data.error) {
+                        log(`Error: ${data.error}`, 'error');
+                    }
+                })
+                .catch(err => {
+                    log(`Error: ${err.message}`, 'error');
+                });
+        }
+
+        setInterval(updateStats, 2000);
+        setInterval(updatePackets, 1000);
+        updateStats();
+        updatePackets();
+    </script>
+</body>
+</html>

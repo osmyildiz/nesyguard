@@ -1,0 +1,59 @@
+networks:
+  nesyguard-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+services:
+  nesyguard:
+    build:
+      context: ./nesyguard
+      dockerfile: Dockerfile
+    container_name: nesyguard
+    hostname: nesyguard
+    networks:
+      nesyguard-net:
+        ipv4_address: 172.20.0.100
+    ports:
+      - "8888:8888"
+    volumes:
+      - ../models:/app/models:ro
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    restart: unless-stopped
+
+  attacker:
+    image: kalilinux/kali-rolling
+    container_name: attacker
+    network_mode: "service:nesyguard"
+    stdin_open: true
+    tty: true
+    depends_on:
+      - nesyguard
+    restart: unless-stopped
+
+  web-server:
+    image: nginx:alpine
+    container_name: web-server
+    hostname: web-server
+    networks:
+      nesyguard-net:
+        ipv4_address: 172.20.0.30
+    restart: unless-stopped
+
+  ssh-server:
+    image: lscr.io/linuxserver/openssh-server:latest
+    container_name: ssh-server
+    hostname: ssh-server
+    networks:
+      nesyguard-net:
+        ipv4_address: 172.20.0.20
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - PASSWORD_ACCESS=true
+      - USER_NAME=admin
+      - USER_PASSWORD=password123
+    restart: unless-stopped

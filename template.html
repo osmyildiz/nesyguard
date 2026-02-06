@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeSyGUARD | Autonomous Neuro-Symbolic IDS</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.23.0/cytoscape.min.js"></script>
+
+    <style>
+        :root {
+            --bg-dark: #050505;
+            --panel-bg: rgba(20, 20, 25, 0.95);
+            --neon-blue: #00f3ff;
+            --neon-green: #00ff41;
+            --neon-red: #ff003c;
+            --neon-orange: #ff9d00;
+            --neon-purple: #d63384;
+            --text-main: #d0d0d0;
+            --border-color: #333;
+        }
+
+        body { background-color: var(--bg-dark); color: var(--text-main); font-family: 'Segoe UI', sans-serif; height: 100vh; overflow: hidden; }
+
+        .navbar { background: #000; border-bottom: 1px solid var(--border-color); height: 60px; box-shadow: 0 0 15px rgba(0,0,0,0.8); }
+        .brand-text { font-family: 'Courier New', monospace; font-weight: 800; color: var(--neon-blue); letter-spacing: 2px; font-size: 1.5rem; }
+
+        .agent-status {
+            font-size: 0.7rem; padding: 4px 10px; border: 1px solid #444; border-radius: 4px;
+            margin-left: 6px; color: #555; background: #0a0a0a; transition: all 0.4s; font-weight: bold;
+        }
+        .agent-active {
+            background: rgba(0, 243, 255, 0.1); border-color: var(--neon-blue); color: var(--neon-blue);
+            box-shadow: 0 0 8px rgba(0, 243, 255, 0.3);
+        }
+        .agent-warning {
+            background: rgba(255, 157, 0, 0.1); border-color: var(--neon-orange); color: var(--neon-orange);
+            box-shadow: 0 0 8px rgba(255, 157, 0, 0.3); animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+        .main-container { height: calc(100vh - 60px); padding: 15px; }
+        .cyber-panel { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; height: 100%; display: flex; flex-direction: column; }
+        .panel-header {
+            background: rgba(255,255,255,0.03); padding: 12px; font-weight: bold;
+            border-bottom: 1px solid var(--border-color); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;
+        }
+
+        .header-red { border-left: 4px solid var(--neon-red); color: var(--neon-red); }
+        .header-blue { border-left: 4px solid var(--neon-blue); color: var(--neon-blue); }
+
+        .terminal { background: #000; flex-grow: 1; padding: 10px; font-family: 'Courier New', monospace; font-size: 0.75rem; overflow-y: auto; border-top: 1px solid var(--border-color); }
+        .log-entry { margin-bottom: 4px; padding-left: 5px; opacity: 0; animation: fadeIn 0.3s forwards; }
+        @keyframes fadeIn { to { opacity: 1; } }
+
+        .btn-launch { border: 1px solid var(--neon-red); color: var(--neon-red); background: rgba(255,0,60,0.1); font-weight: bold; transition: 0.3s; }
+        .btn-launch:hover { background: var(--neon-red); color: #000; box-shadow: 0 0 15px var(--neon-red); }
+        .btn-launch:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .btn-rollback {
+            border: 1px solid var(--neon-orange); color: var(--neon-orange); background: rgba(255, 157, 0, 0.1);
+            font-weight: bold; transition: 0.3s; width: 100%; text-align: left;
+        }
+        .btn-rollback:hover { background: var(--neon-orange); color: #000; box-shadow: 0 0 15px var(--neon-orange); }
+
+        .result-card { background: rgba(0,0,0,0.4); border-left: 3px solid #555; padding: 10px; margin-bottom: 10px; font-size: 0.8rem; border-radius: 0 4px 4px 0; }
+        .card-detector { border-color: var(--neon-red); }
+        .card-reasoner { border-color: var(--neon-blue); }
+        .card-mapper { border-color: var(--neon-purple); }
+        .card-responder { border-color: var(--neon-orange); background: rgba(255, 157, 0, 0.05); }
+        .card-learning { border-color: var(--neon-green); background: rgba(0, 255, 65, 0.05); }
+
+        .hidden-content { display: none; }
+        .visible-content { display: block; animation: slideIn 0.5s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+
+        #cy { background: radial-gradient(circle at center, #111 0%, #000 100%); flex-grow: 1; }
+
+        /* Kill Chain Progress Bar */
+        .kill-chain-container {
+            background: rgba(0,0,0,0.6);
+            padding: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+        .kill-chain-label { font-size: 0.7rem; color: #888; margin-bottom: 5px; }
+        .kill-chain-bar {
+            display: flex;
+            gap: 2px;
+            height: 24px;
+        }
+        .kill-chain-stage {
+            flex: 1;
+            background: #222;
+            border: 1px solid #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.55rem;
+            color: #555;
+            transition: all 0.5s;
+            position: relative;
+        }
+        .kill-chain-stage.active {
+            background: var(--neon-red);
+            border-color: var(--neon-red);
+            color: #000;
+            font-weight: bold;
+            box-shadow: 0 0 10px var(--neon-red);
+        }
+        .kill-chain-stage.detected {
+            background: var(--neon-blue);
+            border-color: var(--neon-blue);
+            color: #000;
+            font-weight: bold;
+        }
+        .kill-chain-stage.blocked {
+            background: var(--neon-green);
+            border-color: var(--neon-green);
+            color: #000;
+            font-weight: bold;
+        }
+
+        /* Confidence Meter */
+        .confidence-meter {
+            margin-top: 8px;
+            padding: 8px;
+            background: rgba(0,0,0,0.4);
+            border-radius: 4px;
+        }
+        .confidence-bar {
+            height: 8px;
+            background: #222;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--neon-blue), var(--neon-green));
+            width: 0%;
+            transition: width 0.5s;
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar px-4 d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center">
+            <span class="brand-text"><i class="fa-solid fa-shield-virus"></i> NeSyGUARD</span>
+            <div class="ms-4 d-flex">
+                <div id="status-detector" class="agent-status"><i class="fa-solid fa-eye"></i> DETECTOR</div>
+                <div id="status-reasoner" class="agent-status"><i class="fa-solid fa-brain"></i> REASONER</div>
+                <div id="status-mapper" class="agent-status"><i class="fa-solid fa-map"></i> MAPPER</div>
+                <div id="status-responder" class="agent-status"><i class="fa-solid fa-robot"></i> RESPONDER</div>
+            </div>
+        </div>
+        <div class="text-secondary small font-monospace">
+            MODE: <span class="text-success">MAPE-K (AUTONOMOUS)</span> | LANL AUC: <span class="text-white">0.92</span> | Window: <span class="text-info">14 Days</span>
+        </div>
+    </nav>
+
+    <div class="container-fluid main-container">
+        <div class="row h-100 g-3">
+
+            <!-- LEFT PANEL: Red Team -->
+            <div class="col-md-3">
+                <div class="cyber-panel">
+                    <div class="panel-header header-red"><i class="fa-solid fa-user-secret"></i> Red Team Console</div>
+                    <div class="p-3">
+                        <label class="small text-muted mb-2">ATTACK VECTOR</label>
+                        <select id="attackSelect" class="form-select form-select-sm bg-dark text-light border-secondary mb-3" onchange="resetSimulation()">
+                            <option value="Lateral">T1021: Lateral Movement (RDP)</option>
+                            <option value="Exfil">T1048: Data Exfiltration</option>
+                            <option value="Credential">T1110: Brute Force (Credential)</option>
+                        </select>
+                        <button onclick="runSimulation()" id="btnLaunch" class="btn btn-launch w-100 btn-sm py-2">
+                            <i class="fa-solid fa-bolt"></i> LAUNCH ATTACK
+                        </button>
+                    </div>
+                    <div class="terminal" id="terminalLog">
+                        <div class="text-muted">> NeSyGUARD System Ready...</div>
+                        <div class="text-muted">> Waiting for traffic...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTER PANEL: Network Graph -->
+            <div class="col-md-6">
+                <div class="cyber-panel position-relative">
+                    <div class="panel-header header-blue d-flex justify-content-between">
+                        <span><i class="fa-solid fa-network-wired"></i> Real-time Network Graph</span>
+                        <span class="badge bg-dark border border-secondary text-secondary">Temporal: 14 Days</span>
+                    </div>
+
+                    <div id="cy"></div>
+
+                    <!-- Kill Chain Progress -->
+                    <div class="kill-chain-container">
+                        <div class="kill-chain-label">MITRE ATT&CK KILL CHAIN PROGRESS</div>
+                        <div class="kill-chain-bar">
+                            <div id="kc-recon" class="kill-chain-stage">RECON</div>
+                            <div id="kc-initial" class="kill-chain-stage">INITIAL</div>
+                            <div id="kc-exec" class="kill-chain-stage">EXEC</div>
+                            <div id="kc-persist" class="kill-chain-stage">PERSIST</div>
+                            <div id="kc-priv" class="kill-chain-stage">PRIV ESC</div>
+                            <div id="kc-lateral" class="kill-chain-stage">LATERAL</div>
+                            <div id="kc-collect" class="kill-chain-stage">COLLECT</div>
+                            <div id="kc-exfil" class="kill-chain-stage">EXFIL</div>
+                        </div>
+                    </div>
+
+                    <div class="position-absolute bottom-0 start-0 m-3 mb-5 p-2 bg-black border border-secondary rounded small opacity-75">
+                        <div class="d-flex align-items-center mb-1"><span style="color:var(--neon-blue); margin-right:5px;">●</span> Secure Node</div>
+                        <div class="d-flex align-items-center mb-1"><span style="color:var(--neon-red); margin-right:5px;">●</span> Compromised</div>
+                        <div class="d-flex align-items-center"><span style="color:#808080; margin-right:5px;">●</span> Isolated (Offline)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT PANEL: Blue Team -->
+            <div class="col-md-3">
+                <div class="cyber-panel">
+                    <div class="panel-header header-blue"><i class="fa-solid fa-clipboard-list"></i> Incident Response</div>
+                    <div class="p-3" id="analysisPanel" style="flex-grow:1; overflow-y:auto; max-height: calc(100vh - 140px);"">
+
+                        <div id="waitingMsg" class="text-center text-muted mt-4">
+                            <i class="fa-solid fa-satellite-dish fa-spin fa-2x mb-3"></i>
+                            <p class="small">Monitoring Active Flows...</p>
+                        </div>
+
+                        <!-- Confidence Meter -->
+                        <div id="confidenceMeter" class="confidence-meter hidden-content">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-muted">Attack Detection Confidence</span>
+                                <span id="confidenceValue" class="text-info fw-bold">0%</span>
+                            </div>
+                            <div class="confidence-bar">
+                                <div id="confidenceFill" class="confidence-fill"></div>
+                            </div>
+                            <div class="text-muted mt-1" style="font-size:0.65rem;">How certain the system is that this is a real attack</div>
+                        </div>
+
+                        <div id="card-detector" class="result-card card-detector hidden-content">
+                            <div class="d-flex justify-content-between text-danger fw-bold">
+                                <span><i class="fa-solid fa-bell"></i> DETECTOR</span>
+                                <span id="detectorScore">98.4%</span>
+                            </div>
+                            <div class="text-white mt-1">Anomaly Detected</div>
+                            <div class="text-muted small">Sequential pattern mismatch on Node: DB_Server</div>
+                        </div>
+
+                        <div id="card-reasoner" class="result-card card-reasoner hidden-content">
+                            <div class="text-info fw-bold mb-1"><i class="fa-solid fa-brain"></i> REASONER (LTN)</div>
+                            <div class="small text-warning fst-italic font-monospace">
+                                [Rule_402 Violation]<br>
+                                IF (User='Admin' AND Time='03:00' AND Protocol='RDP')<br>
+                                THEN Suspicious = True (Weight: 0.85)
+                            </div>
+                        </div>
+
+                        <div id="card-mapper" class="result-card card-mapper hidden-content">
+                            <div class="fw-bold mb-1" style="color:#d63384"><i class="fa-solid fa-crosshairs"></i> MITRE MAPPER</div>
+                            <table class="table table-sm table-dark table-borderless small mb-0 bg-transparent">
+                                <tr><td class="text-muted">ID:</td><td class="fw-bold text-light">T1021.001</td></tr>
+                                <tr><td class="text-muted">Technique:</td><td>Remote Services (RDP)</td></tr>
+                                <tr><td class="text-muted">Tactic:</td><td class="text-danger">Lateral Movement (TA0008)</td></tr>
+                                <tr><td class="text-muted">Mitigation:</td><td class="text-success">M1032 (MFA)</td></tr>
+                            </table>
+                        </div>
+
+                        <div id="card-responder" class="result-card card-responder hidden-content">
+                            <div class="text-warning fw-bold mb-2"><i class="fa-solid fa-robot"></i> AUTONOMOUS RESPONSE</div>
+                            <div class="mb-3 text-light small">
+                                System autonomously executed mitigation to prevent data loss.
+                                <br><br>
+                                Action: <span class="badge bg-secondary text-warning border border-warning">ISOLATE NODE</span>
+                                <br>Target: <strong>DB_Server</strong>
+                            </div>
+
+                            <button onclick="rollbackAction()" id="btnRollback" class="btn btn-rollback btn-sm p-2">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <span><i class="fa-solid fa-rotate-left"></i> UNDO / ROLLBACK</span>
+                                    <span class="badge bg-dark">Admin Override</span>
+                                </div>
+                            </button>
+                        </div>
+
+                        <!-- Adversarial Learning Card -->
+                        <div id="card-learning" class="result-card card-learning hidden-content">
+                            <div class="text-success fw-bold mb-2"><i class="fa-solid fa-graduation-cap"></i> ADVERSARIAL LEARNING</div>
+                            <div class="small text-light">
+                                <i class="fa-solid fa-check-circle text-success"></i> Model learned from this attack pattern
+                                <br><br>
+                                <span class="text-muted">Updated rules:</span>
+                                <ul class="mb-0 mt-1 ps-3">
+                                    <li>Rule_402 weight: 0.75 → <span class="text-success">0.85</span></li>
+                                    <li>New pattern added: RDP + DB + Night</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <div id="rollbackMsg" class="alert alert-success bg-dark border-success text-success small mt-3 hidden-content">
+                            <i class="fa-solid fa-check-circle"></i> Action reverted. Node is back online.
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- 1. SETUP GRAPH ---
+        var cy = cytoscape({
+            container: document.getElementById('cy'),
+            style: [
+                {
+                    selector: 'node',
+                    style: {
+                        'label': 'data(label)', 'color': '#fff', 'font-size': '10px', 'text-valign': 'bottom', 'text-margin-y': 5,
+                        'background-color': '#00f3ff', 'width': 30, 'height': 30, 'border-width': 2, 'border-color': '#0088aa'
+                    }
+                },
+                {
+                    selector: 'edge',
+                    style: { 'width': 2, 'line-color': '#444', 'target-arrow-color': '#444', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier' }
+                },
+                {
+                    selector: '.infected',
+                    style: { 'background-color': '#ff003c', 'border-color': '#aa0028', 'line-color': '#ff003c', 'target-arrow-color': '#ff003c', 'transition-property': 'background-color, line-color', 'transition-duration': '0.5s' }
+                },
+                {
+                    selector: '.isolated',
+                    style: { 'background-color': '#444', 'line-color': '#444', 'line-style': 'dashed', 'border-color': '#ff9d00', 'border-width': 3, 'label': 'ISOLATED' }
+                }
+            ],
+            layout: { name: 'breadthfirst', directed: true, spacingFactor: 1.5 }
+        });
+
+        // Add Nodes & Edges
+        cy.add([
+            { group: 'nodes', data: { id: 'pc1', label: 'User_PC' } },
+            { group: 'nodes', data: { id: 'gw', label: 'Gateway' } },
+            { group: 'nodes', data: { id: 'app', label: 'App_Server' } },
+            { group: 'nodes', data: { id: 'db', label: 'DB_Server' } },
+
+            { group: 'edges', data: { source: 'pc1', target: 'gw' } },
+            { group: 'edges', data: { source: 'gw', target: 'app' } },
+            { group: 'edges', data: { source: 'app', target: 'db' } }
+        ]);
+        cy.layout({ name: 'breadthfirst', directed: true, spacingFactor: 1.5 }).run();
+
+        // --- 2. HELPERS ---
+        function log(msg, color="#fff") {
+            const term = document.getElementById('terminalLog');
+            const time = new Date().toLocaleTimeString('en-US');
+            term.innerHTML += `<div class="log-entry" style="border-left: 2px solid ${color}; color:${color}">[${time}] ${msg}</div>`;
+            term.scrollTop = term.scrollHeight;
+        }
+
+        function activateAgent(id, type='active') {
+            const el = document.getElementById(id);
+            el.classList.remove('agent-active', 'agent-warning');
+            if(type==='active') el.classList.add('agent-active');
+            if(type==='warning') el.classList.add('agent-warning');
+        }
+
+        function showCard(id) {
+            document.getElementById(id).classList.add('visible-content');
+            document.getElementById(id).classList.remove('hidden-content');
+        }
+
+        function setKillChain(stageId, status) {
+            const el = document.getElementById(stageId);
+            el.classList.remove('active', 'detected', 'blocked');
+            if(status) el.classList.add(status);
+        }
+
+        function updateConfidence(value) {
+            document.getElementById('confidenceValue').textContent = value + '%';
+            document.getElementById('confidenceFill').style.width = value + '%';
+        }
+
+        // --- 3. SCENARIO RUNNER ---
+        function runSimulation() {
+            // Reset UI
+            document.getElementById('waitingMsg').style.display = 'none';
+            document.getElementById('btnLaunch').disabled = true;
+            document.getElementById('btnLaunch').innerHTML = '<span class="spinner-border spinner-border-sm"></span> ATTACK IN PROGRESS...';
+
+            // Show confidence meter
+            showCard('confidenceMeter');
+            updateConfidence(0);
+
+            // Step 1: Attack Starts - Recon
+            log("Initializing T1021 Lateral Movement...", "#ff003c");
+            setKillChain('kc-recon', 'active');
+
+            setTimeout(() => {
+                log("Compromising User_PC...", "#ff003c");
+                cy.$('#pc1').addClass('infected');
+                setKillChain('kc-initial', 'active');
+                updateConfidence(15);
+            }, 800);
+
+            setTimeout(() => {
+                log("Jumping to Gateway...", "#ff003c");
+                cy.$('#pc1').edgesTo('#gw').addClass('infected');
+                cy.$('#gw').addClass('infected');
+                setKillChain('kc-exec', 'active');
+                updateConfidence(35);
+            }, 1800);
+
+            // Step 2: Detection
+            setTimeout(() => {
+                activateAgent('status-detector');
+                showCard('card-detector');
+                log("[DETECTOR] Abnormal graph pattern identified!", "#00f3ff");
+                setKillChain('kc-recon', 'detected');
+                setKillChain('kc-initial', 'detected');
+                updateConfidence(55);
+            }, 2500);
+
+            // Step 3: Attack Continues - Lateral Movement
+            setTimeout(() => {
+                log("Reaching App_Server...", "#ff003c");
+                cy.$('#gw').edgesTo('#app').addClass('infected');
+                cy.$('#app').addClass('infected');
+                setKillChain('kc-lateral', 'active');
+                updateConfidence(70);
+            }, 3200);
+
+            setTimeout(() => {
+                log("Targeting DB_Server...", "#ff003c");
+                cy.$('#app').edgesTo('#db').addClass('infected');
+                cy.$('#db').addClass('infected');
+                setKillChain('kc-collect', 'active');
+            }, 3800);
+
+            // Step 4: Reasoning & Mapping
+            setTimeout(() => {
+                activateAgent('status-reasoner');
+                showCard('card-reasoner');
+                log("[REASONER] Validating via LTN rules...", "#00f3ff");
+                updateConfidence(82);
+            }, 4500);
+
+            setTimeout(() => {
+                activateAgent('status-mapper');
+                showCard('card-mapper');
+                log("[MAPPER] Classified as T1021.001", "#d63384");
+                setKillChain('kc-exec', 'detected');
+                setKillChain('kc-lateral', 'detected');
+                updateConfidence(92);
+            }, 5200);
+
+            // Step 5: Autonomous Response
+            setTimeout(() => {
+                activateAgent('status-responder', 'warning');
+                showCard('card-responder');
+                log("[RESPONDER] INITIATING ACTIVE DEFENSE...", "#ff9d00");
+
+                // VISUALIZE ISOLATION
+                cy.$('#db').removeClass('infected').addClass('isolated');
+                cy.$('#app').edgesTo('#db').style({'line-style': 'dashed', 'line-color': '#555', 'target-arrow-color': '#555'});
+
+                setKillChain('kc-collect', 'blocked');
+                setKillChain('kc-exfil', 'blocked');
+
+                log("[RESPONDER] DB_Server has been ISOLATED!", "#ff9d00");
+                updateConfidence(98);
+            }, 6000);
+
+            // Step 6: Adversarial Learning
+            setTimeout(() => {
+                showCard('card-learning');
+                log("[LEARNING] Model learned from this attack pattern", "#00ff41");
+                document.getElementById('btnLaunch').innerHTML = '<i class="fa-solid fa-check"></i> ATTACK BLOCKED';
+            }, 7000);
+        }
+
+        // --- 4. ROLLBACK LOGIC ---
+        function rollbackAction() {
+            log("[ADMIN] Rollback command received...", "#fff");
+
+            setTimeout(() => {
+                cy.$('#db').removeClass('isolated').style({'background-color': '#00f3ff', 'border-color': '#0088aa', 'label': 'DB_Server'});
+                cy.$('#app').edgesTo('#db').style({'line-style': 'solid', 'line-color': '#ff003c', 'target-arrow-color': '#ff003c'});
+
+                document.getElementById('btnRollback').style.display = 'none';
+                document.getElementById('rollbackMsg').classList.remove('hidden-content');
+                document.getElementById('rollbackMsg').classList.add('visible-content');
+
+                setKillChain('kc-collect', 'active');
+                setKillChain('kc-exfil', '');
+
+                log("[SYSTEM] State reverted. Connectivity restored.", "#00ff41");
+            }, 800);
+        }
+
+        // --- 5. RESET SIMULATION ---
+        function resetSimulation() {
+            // Reset button
+            document.getElementById('btnLaunch').disabled = false;
+            document.getElementById('btnLaunch').innerHTML = '<i class="fa-solid fa-bolt"></i> LAUNCH ATTACK';
+
+            // Reset terminal
+            document.getElementById('terminalLog').innerHTML = `
+                <div class="text-muted">> NeSyGUARD System Ready...</div>
+                <div class="text-muted">> Waiting for traffic...</div>
+                <div class="text-success">> Attack vector changed. System reset.</div>
+            `;
+
+            // Reset agent status
+            ['status-detector', 'status-reasoner', 'status-mapper', 'status-responder'].forEach(id => {
+                document.getElementById(id).classList.remove('agent-active', 'agent-warning');
+            });
+
+            // Reset cards
+            ['card-detector', 'card-reasoner', 'card-mapper', 'card-responder', 'card-learning', 'confidenceMeter', 'rollbackMsg'].forEach(id => {
+                document.getElementById(id).classList.add('hidden-content');
+                document.getElementById(id).classList.remove('visible-content');
+            });
+
+            // Show waiting message
+            document.getElementById('waitingMsg').style.display = 'block';
+
+            // Reset rollback button
+            document.getElementById('btnRollback').style.display = 'block';
+
+            // Reset kill chain
+            ['kc-recon', 'kc-initial', 'kc-exec', 'kc-persist', 'kc-priv', 'kc-lateral', 'kc-collect', 'kc-exfil'].forEach(id => {
+                setKillChain(id, '');
+            });
+
+            // Reset confidence
+            updateConfidence(0);
+
+            // Reset graph nodes and edges
+            cy.$('node').removeClass('infected isolated');
+            cy.$('node').style({'background-color': '#00f3ff', 'border-color': '#0088aa'});
+            cy.$('#db').style({'label': 'DB_Server'});
+            cy.$('edge').removeClass('infected');
+            cy.$('edge').style({'line-style': 'solid', 'line-color': '#444', 'target-arrow-color': '#444'});
+        }
+    </script>
+</body>
+</html>
